@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tablero · Propaganda Electoral MC 2027</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --acc:#D85A30;--bg:#0a0a0a;--surf:#131313;--surf2:#1a1a1a;
+  --brd:#232323;--brd2:#2e2e2e;--txt:#e8e4dc;--mut:#555;--mut2:#777;
+  --grn:#6fcf7e;--blu:#5B9BD5;--yel:#C9A84C;--red:#cf6e6e;
+  --opr:#F39C12;--rec:#8E44AD;
+  --d1:#2E86AB;--d2:#27AE60;--d3:#D85A30;--d6:#8E44AD;--d8:#E74C3C;
+  --font:"IBM Plex Mono","Courier New",monospace;
+}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--font);font-size:13px}
+
+#topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--brd);background:var(--surf);gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-dot{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:pulse 2.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.logo-title{font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase}
+.logo-sub{font-size:9px;color:var(--mut2);letter-spacing:2px;text-transform:uppercase;margin-top:2px}
+.topbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#last-update{font-size:10px;color:var(--mut2)}
+#estado{font-size:9px;padding:3px 8px;border-radius:2px;letter-spacing:1px;border:1px solid var(--brd);background:var(--bg)}
+#estado.ok{color:var(--grn);border-color:#2d5a2d}
+#estado.err{color:var(--red);border-color:#5a2020}
+#estado.loading{color:var(--yel);border-color:#4a3a10}
+#btn-reload{padding:7px 14px;background:var(--acc);border:none;border-radius:3px;color:#fff;font-family:var(--font);font-size:10px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;font-weight:700;transition:opacity .2s}
+#btn-reload:hover{opacity:.8}
+#btn-reload:disabled{opacity:.4;cursor:not-allowed}
+
+.main{padding:16px 20px;display:flex;flex-direction:column;gap:14px}
+
+/* KPIs */
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.kpi{background:var(--surf);border:1px solid var(--brd);border-radius:4px;padding:14px 16px;position:relative;overflow:hidden}
+.kpi::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--ac,var(--acc))}
+.kpi-label{font-size:9px;color:var(--mut2);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px}
+.kpi-val{font-size:26px;font-weight:700;line-height:1;margin-bottom:4px}
+.kpi-sub{font-size:10px;color:var(--mut2)}
+
+/* FILTROS */
+.filtros-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surf);border:1px solid var(--brd);border-radius:4px;padding:10px 14px}
+.filtros-bar label{font-size:9px;color:var(--mut2);letter-spacing:2px;text-transform:uppercase}
+.filtros-bar select{background:var(--bg);border:1px solid var(--brd2);border-radius:3px;color:var(--txt);font-family:var(--font);font-size:11px;padding:5px 8px;cursor:pointer;outline:none;min-width:130px;max-width:180px}
+.filtros-bar select:focus{border-color:var(--acc)}
+.filtros-bar select option{background:var(--surf2)}
+#btn-limpiar{padding:5px 12px;background:transparent;border:1px solid var(--brd2);border-radius:3px;color:var(--mut2);font-family:var(--font);font-size:9px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all .2s;white-space:nowrap}
+#btn-limpiar:hover{border-color:var(--acc);color:var(--acc)}
+#filtro-count{font-size:10px;color:var(--acc)}
+
+/* LAYOUT CENTRAL */
+.mid-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:380px}
+.panel{background:var(--surf);border:1px solid var(--brd);border-radius:4px;overflow:hidden;display:flex;flex-direction:column}
+.panel-hdr{padding:9px 14px;border-bottom:1px solid var(--brd);font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--acc);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.panel-hdr span{color:var(--mut2);font-size:9px}
+#map{flex:1;min-height:280px}
+.chart-wrap{flex:1;padding:10px;position:relative;min-height:280px}
+
+/* BOTTOM ROW */
+.bot-row{display:grid;grid-template-columns:300px 1fr;gap:12px}
+
+/* ANÁLISIS */
+.analisis-item{padding:11px 14px;border-bottom:1px solid var(--brd);display:flex;align-items:flex-start;gap:10px}
+.analisis-item:last-child{border-bottom:none}
+.analisis-icon{font-size:15px;flex-shrink:0;margin-top:1px}
+.analisis-ttl{font-size:9px;color:var(--mut2);letter-spacing:2px;text-transform:uppercase;margin-bottom:4px}
+.analisis-val{font-size:11px;color:var(--txt);line-height:1.7}
+.analisis-val b{color:var(--acc)}
+.analisis-val .pos{color:var(--grn)}
+.analisis-val .neg{color:var(--red)}
+
+/* TABLA */
+.table-wrap{flex:1;overflow-y:auto;max-height:380px}
+table{width:100%;border-collapse:collapse}
+thead th{position:sticky;top:0;background:var(--surf);padding:8px 10px;text-align:left;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--mut2);border-bottom:1px solid var(--brd);font-weight:400}
+tbody tr{border-bottom:1px solid var(--brd);transition:background .15s}
+tbody tr:hover{background:var(--surf2)}
+tbody td{padding:7px 10px;font-size:11px}
+
+/* BADGES */
+.badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:9px;border:1px solid;white-space:nowrap;font-weight:700;letter-spacing:.5px}
+.badge-opr{color:var(--opr);border-color:var(--opr);background:rgba(243,156,18,.1)}
+.badge-rec{color:var(--rec);border-color:var(--rec);background:rgba(142,68,173,.1)}
+.badge-d1{color:var(--d1);border-color:var(--d1);background:rgba(46,134,171,.1)}
+.badge-d2{color:var(--d2);border-color:var(--d2);background:rgba(39,174,96,.1)}
+.badge-d3{color:var(--d3);border-color:var(--d3);background:rgba(216,90,48,.1)}
+.badge-d6{color:var(--d6);border-color:var(--d6);background:rgba(142,68,173,.1)}
+.badge-d8{color:var(--d8);border-color:var(--d8);background:rgba(231,76,60,.1)}
+.badge-prop{color:var(--blu);border-color:var(--blu);background:rgba(91,155,213,.1)}
+.badge-ok{color:var(--grn);border-color:var(--grn);background:rgba(111,207,126,.1)}
+.badge-warn{color:var(--yel);border-color:var(--yel);background:rgba(201,168,76,.1)}
+.badge-bad{color:var(--red);border-color:var(--red);background:rgba(207,110,110,.1)}
+.pos{color:var(--grn)}
+.neg{color:var(--red)}
+.empty-state{padding:30px;text-align:center;color:var(--mut2);font-size:11px}
+
+/* POPUP */
+.leaflet-popup-content-wrapper{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:3px;color:#e8e4dc;font-family:'IBM Plex Mono',monospace;font-size:11px;box-shadow:0 4px 20px rgba(0,0,0,.6)}
+.leaflet-popup-tip{background:#1a1a1a}
+.leaflet-popup-close-button{color:#555!important}
+.marker-cluster-small,.marker-cluster-medium,.marker-cluster-large{background:rgba(216,90,48,.25)!important}
+.marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{background:rgba(216,90,48,.75)!important;color:#fff!important;font-family:'IBM Plex Mono',monospace!important;font-size:11px!important;font-weight:700!important}
+.marker-cluster{border:2px solid rgba(216,90,48,.5)!important}
+
+@media(max-width:960px){
+  .kpi-row{grid-template-columns:repeat(2,1fr)}
+  .mid-row,.bot-row{grid-template-columns:1fr;height:auto}
+  #map{height:300px;min-height:300px}
+  .chart-wrap{height:300px;min-height:300px}
+  .bot-row .panel:last-child{min-height:280px}
+}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <div>
+      <div class="logo-title">Propaganda Electoral · MC 2027</div>
+      <div class="logo-sub">Levantamiento de campo · Monterrey ZMM</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div id="last-update">Sin datos</div>
+    <div id="estado" class="loading">● Esperando</div>
+    <button id="btn-reload" onclick="cargarDatos()">↺ Actualizar</button>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- KPIs -->
+  <div class="kpi-row">
+    <div class="kpi" style="--ac:var(--acc)">
+      <div class="kpi-label">Puntos levantados</div>
+      <div class="kpi-val" id="kpi-total">—</div>
+      <div class="kpi-sub" id="kpi-total-sub">cargando…</div>
+    </div>
+    <div class="kpi" style="--ac:var(--opr)">
+      <div class="kpi-label">Secciones visitadas</div>
+      <div class="kpi-val" id="kpi-secc">—</div>
+      <div class="kpi-sub" id="kpi-secc-sub">de 50 programadas</div>
+    </div>
+    <div class="kpi" style="--ac:var(--grn)">
+      <div class="kpi-label">Con propaganda propia</div>
+      <div class="kpi-val" id="kpi-propia">—</div>
+      <div class="kpi-sub" id="kpi-propia-sub">puntos con MC</div>
+    </div>
+    <div class="kpi" style="--ac:var(--red)">
+      <div class="kpi-label">Rival detectado</div>
+      <div class="kpi-val" id="kpi-rival">—</div>
+      <div class="kpi-sub" id="kpi-rival-sub">puntos con bloque</div>
+    </div>
+    <div class="kpi" style="--ac:var(--blu)">
+      <div class="kpi-label">Último registro</div>
+      <div class="kpi-val" id="kpi-ult" style="font-size:14px;padding-top:6px">—</div>
+      <div class="kpi-sub" id="kpi-ult-sub">cargando…</div>
+    </div>
+  </div>
+
+  <!-- FILTROS -->
+  <div class="filtros-bar">
+    <label>Filtrar</label>
+    <select id="f-dist" onchange="aplicarFiltros()">
+      <option value="">Todos los distritos</option>
+      <option value="1">D1</option>
+      <option value="2">D2</option>
+      <option value="3">D3</option>
+      <option value="6">D6</option>
+      <option value="8">D8</option>
+    </select>
+    <select id="f-clas" onchange="aplicarFiltros()">
+      <option value="">Oportunidad + Recuperable</option>
+      <option value="Oportunidad">Solo Oportunidad</option>
+      <option value="Recuperable">Solo Recuperable</option>
+    </select>
+    <select id="f-prop" onchange="aplicarFiltros()">
+      <option value="">Todos los tipos</option>
+    </select>
+    <select id="f-bloque" onchange="aplicarFiltros()">
+      <option value="">Todos los bloques</option>
+    </select>
+    <select id="f-accion" onchange="aplicarFiltros()">
+      <option value="">Todas las acciones</option>
+    </select>
+    <button id="btn-limpiar" onclick="limpiarFiltros()">✕ Limpiar</button>
+    <span id="filtro-count"></span>
+  </div>
+
+  <!-- MAPA + CHART -->
+  <div class="mid-row">
+    <div class="panel">
+      <div class="panel-hdr">
+        Mapa de levantamiento
+        <span id="map-count">0 puntos</span>
+      </div>
+      <div id="map"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr">
+        Tipo de propaganda · frecuencia
+        <span>Top 10</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart-prop"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANÁLISIS + TABLA -->
+  <div class="bot-row">
+    <div class="panel">
+      <div class="panel-hdr">Análisis de campo</div>
+      <div id="analisis-box">
+        <div class="empty-state">Carga datos para ver el análisis</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr">
+        Registros de campo
+        <span id="tabla-count">—</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha · Hora</th>
+              <th>Sección · Dist.</th>
+              <th>Clasif.</th>
+              <th>Propaganda</th>
+              <th>Bloque detectado</th>
+              <th>Acción</th>
+              <th>Margen pp</th>
+              <th>Notas</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-body">
+            <tr><td colspan="8" class="empty-state">Sin registros</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── CONFIGURACIÓN ─────────────────────────────────────────────────────────────
+var SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxBqIRbLG8YZmQU7lqsUdnGdLh1Wm-7cN4j87_IWJC4vLcRqENLDmWFVGn348uVP6Oe5w/exec';
+
+var todosLosRegistros = [];
+
+// ── MAPA ──────────────────────────────────────────────────────────────────────
+var map = L.map('map', {zoomControl:true, attributionControl:false});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {maxZoom:20}).addTo(map);
+map.setView([25.68, -100.34], 11);
+
+var heatLayer = null, clusterLayer = null;
+var ZOOM_UMBRAL = 13;
+
+function actualizarCapas() {
+  var z = map.getZoom();
+  if (heatLayer)    { z < ZOOM_UMBRAL  ? map.addLayer(heatLayer)    : map.removeLayer(heatLayer); }
+  if (clusterLayer) { z >= ZOOM_UMBRAL ? map.addLayer(clusterLayer) : map.removeLayer(clusterLayer); }
+}
+map.on('zoomend', actualizarCapas);
+
+function clsColor(clas) {
+  return String(clas||'').trim() === 'Oportunidad' ? '#F39C12' : '#8E44AD';
+}
+function distColor(d) {
+  var m = {1:'#2E86AB',2:'#27AE60',3:'#D85A30',6:'#8E44AD',8:'#E74C3C'};
+  return m[+d] || '#888';
+}
+function accionBadge(a) {
+  var s = String(a||'').toLowerCase();
+  if (s.indexOf('prioritar') >= 0) return 'badge-ok';
+  if (s.indexOf('retiro') >= 0 || s.indexOf('no recom') >= 0) return 'badge-bad';
+  if (s.indexOf('reforzar') >= 0 || s.indexOf('consolidar') >= 0) return 'badge-warn';
+  return 'badge-prop';
+}
+function bloqueBadge(b) {
+  var s = String(b||'').toLowerCase();
+  if (s.indexOf('sin') >= 0) return 'badge-ok';
+  if (s.indexOf('morena') >= 0) return 'badge-bad';
+  return 'badge-warn';
+}
+
+function fixCoord(val, isLat) {
+  var n = parseFloat(String(val).replace(',','.').trim());
+  if (isNaN(n)) return NaN;
+  var min = isLat ? 14 : -120, max = isLat ? 33 : -85;
+  if (n >= min && n <= max) return n;
+  var sign = n < 0 ? -1 : 1, abs = Math.abs(n);
+  for (var p = 1; p <= 8; p++) {
+    var c = sign * abs / Math.pow(10, p);
+    if (c >= min && c <= max) return c;
+  }
+  return NaN;
+}
+
+function renderMapa(registros) {
+  if (heatLayer)    { map.removeLayer(heatLayer);    heatLayer = null; }
+  if (clusterLayer) { map.removeLayer(clusterLayer); clusterLayer = null; }
+
+  var validos = [];
+  registros.forEach(function(r) {
+    var lat = fixCoord(r.Lat || r.lat, true);
+    var lon = fixCoord(r.Lon || r.lon, false);
+    if (!isNaN(lat) && !isNaN(lon)) validos.push({r:r, lat:lat, lon:lon});
+  });
+
+  document.getElementById('map-count').textContent = validos.length + ' punto' + (validos.length!==1?'s':'');
+  if (!validos.length) return;
+
+  var heatPts = validos.map(function(v){ return [v.lat, v.lon, 1]; });
+  try {
+    heatLayer = L.heatLayer(heatPts, {
+      radius:28, blur:22, maxZoom:ZOOM_UMBRAL,
+      gradient:{0.2:'#1a0a00',0.4:'#7B2D00',0.6:'#D85A30',0.85:'#FF8C42',1.0:'#FFD166'}
+    });
+  } catch(e) { heatLayer = null; }
+
+  clusterLayer = L.markerClusterGroup({
+    maxClusterRadius:50, showCoverageOnHover:false, spiderfyOnMaxZoom:true,
+    iconCreateFunction: function(cluster) {
+      var n = cluster.getChildCount(), s = n < 10 ? 34 : n < 50 ? 40 : 48;
+      return L.divIcon({
+        html:'<div style="width:'+s+'px;height:'+s+'px;border-radius:50%;background:rgba(216,90,48,.85);border:2px solid rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;font-family:monospace;font-size:11px;font-weight:700;color:#fff">'+n+'</div>',
+        className:'', iconSize:[s,s], iconAnchor:[s/2,s/2]
+      });
+    }
+  });
+
+  validos.forEach(function(v) {
+    var r = v.r;
+    var clas = r['Clasificación'] || r.clasificac || '';
+    var color = clsColor(clas);
+    var icon = L.divIcon({
+      className:'',
+      html:'<div style="width:13px;height:13px;border-radius:50%;background:'+color+';border:2px solid rgba(255,255,255,.8);box-shadow:0 0 6px rgba(0,0,0,.6)"></div>',
+      iconSize:[13,13], iconAnchor:[6,6]
+    });
+    var sec  = r['Sección']       || r.seccion       || '—';
+    var dist = r['Distrito']      || r.distrito      || '—';
+    var prop = r['Tipo propaganda']|| r.tipo_propaganda|| '—';
+    var blq  = r['Bloque detectado']||r.bloque_detectado||'—';
+    var mrg  = r['Margen vs bloque pp']||r.margen_bloque||'';
+    var acc  = r['Acción']        || r.accion        || '';
+    var nota = r['Notas']         || r.notas         || '';
+    var fec  = r['Fecha']         || r.fecha         || '';
+    var hor  = r['Hora']          || r.hora          || '';
+    var mrgColor = parseFloat(mrg) >= 0 ? '#6fcf7e' : '#cf6e6e';
+
+    clusterLayer.addLayer(
+      L.marker([v.lat, v.lon], {icon:icon}).bindPopup(
+        '<b style="font-size:12px">Secc. '+esc(String(sec))+'</b> · D'+esc(String(dist))+'<br>'+
+        '<span style="color:'+color+'">'+esc(clas)+'</span><br>'+
+        '<b>Propaganda:</b> '+esc(String(prop))+'<br>'+
+        '<b>Rival:</b> '+esc(String(blq))+'<br>'+
+        (mrg?'<b>Margen:</b> <span style="color:'+mrgColor+'">'+esc(String(mrg))+'pp</span><br>':'')+
+        (acc?'<b>Acción:</b> '+esc(String(acc))+'<br>':'')+
+        '<span style="color:#666;font-size:10px">'+esc(fec)+' '+esc(hor)+'</span>'+
+        (nota?'<br><i style="color:#aaa">'+esc(String(nota))+'</i>':'')
+      )
+    );
+  });
+
+  actualizarCapas();
+  try { map.fitBounds(L.latLngBounds(validos.map(function(v){return [v.lat,v.lon];})), {padding:[30,30],maxZoom:15}); } catch(e){}
+}
+
+// ── CHART ─────────────────────────────────────────────────────────────────────
+var chartProp = null;
+
+function renderChart(registros) {
+  var freq = {};
+  registros.forEach(function(r) {
+    var p = String(r['Tipo propaganda'] || r.tipo_propaganda || '').trim() || '(sin tipo)';
+    freq[p] = (freq[p] || 0) + 1;
+  });
+  var sorted = Object.entries(freq).sort(function(a,b){return b[1]-a[1];}).slice(0,10);
+  var labels = sorted.map(function(x){ var l=x[0]; return l.length>22?l.slice(0,22)+'…':l; });
+  var values = sorted.map(function(x){return x[1];});
+  var colors = sorted.map(function(_,i){return 'rgba(216,90,48,'+(1-i*0.07)+')';});
+
+  if (chartProp) { chartProp.destroy(); chartProp = null; }
+  setTimeout(function() {
+    var ctx = document.getElementById('chart-prop').getContext('2d');
+    chartProp = new Chart(ctx, {
+      type:'bar',
+      data:{labels:labels, datasets:[{data:values, backgroundColor:colors, borderWidth:0, borderRadius:3}]},
+      options:{
+        indexAxis:'y', responsive:true, maintainAspectRatio:false,
+        plugins:{
+          legend:{display:false},
+          tooltip:{
+            backgroundColor:'#1a1a1a', borderColor:'#2a2a2a', borderWidth:1,
+            titleColor:'#e8e4dc', bodyColor:'#777',
+            titleFont:{family:"'IBM Plex Mono',monospace",size:11},
+            bodyFont:{family:"'IBM Plex Mono',monospace",size:10},
+            callbacks:{
+              title:function(i){return sorted[i[0].dataIndex][0];},
+              label:function(i){return ' '+i.raw+' registros';}
+            }
+          }
+        },
+        scales:{
+          x:{grid:{color:'#1e1e1e'},ticks:{color:'#555',font:{family:"'IBM Plex Mono',monospace",size:9}},border:{color:'#232323'}},
+          y:{grid:{display:false},ticks:{color:'#888',font:{family:"'IBM Plex Mono',monospace",size:9}},border:{color:'#232323'}}
+        }
+      }
+    });
+  }, 50);
+}
+
+// ── KPIs ──────────────────────────────────────────────────────────────────────
+function renderKPIs(registros) {
+  document.getElementById('kpi-total').textContent = registros.length;
+  document.getElementById('kpi-total-sub').textContent = registros.length + ' puntos de campo';
+
+  var secSet = {};
+  registros.forEach(function(r){ var s=String(r['Sección']||r.seccion||'').trim(); if(s) secSet[s]=1; });
+  var nSecc = Object.keys(secSet).length;
+  document.getElementById('kpi-secc').textContent = nSecc;
+  var pct = Math.round(nSecc/50*100);
+  document.getElementById('kpi-secc-sub').textContent = pct + '% de cobertura';
+
+  // Con propaganda propia = tipo_propaganda tiene algo Y accion != no recom / retiro
+  var nProp = registros.filter(function(r){
+    var t = String(r['Tipo propaganda']||r.tipo_propaganda||'').trim();
+    var a = String(r['Acción']||r.accion||'').toLowerCase();
+    return t && t !== '(sin tipo)' && a.indexOf('no recom') < 0 && a.indexOf('retiro') < 0;
+  }).length;
+  document.getElementById('kpi-propia').textContent = nProp;
+  document.getElementById('kpi-propia-sub').textContent = nProp + ' con acción positiva';
+
+  // Rival detectado
+  var nRival = registros.filter(function(r){
+    var b = String(r['Bloque detectado']||r.bloque_detectado||'').toLowerCase();
+    return b && b.indexOf('sin') < 0 && b.indexOf('(') < 0;
+  }).length;
+  document.getElementById('kpi-rival').textContent = nRival;
+  var pctRival = registros.length > 0 ? Math.round(nRival/registros.length*100) : 0;
+  document.getElementById('kpi-rival-sub').textContent = pctRival + '% de los puntos';
+
+  if (registros.length > 0) {
+    var ult = registros[registros.length-1];
+    var hora = String(ult['Hora']||ult.hora||'').trim();
+    var fecha = String(ult['Fecha']||ult.fecha||'').trim();
+    if (fecha.indexOf('T') >= 0) { try{ fecha=new Date(fecha).toLocaleDateString('es-MX'); }catch(e){} }
+    document.getElementById('kpi-ult').textContent = hora || fecha.slice(0,10);
+    var sec = String(ult['Sección']||ult.seccion||'').trim();
+    document.getElementById('kpi-ult-sub').textContent = fecha + (sec?' · Secc. '+sec:'');
+  }
+}
+
+// ── ANÁLISIS ──────────────────────────────────────────────────────────────────
+function renderAnalisis(registros) {
+  if (!registros.length) {
+    document.getElementById('analisis-box').innerHTML = '<div class="empty-state">Sin datos</div>';
+    return;
+  }
+
+  // Top secciones por visitas
+  var bySecc = {}, byDist = {}, byProp = {}, byBloque = {}, fechas = [];
+  var retiros = 0, hostiles = 0, prioritarias = 0;
+
+  registros.forEach(function(r) {
+    var s  = String(r['Sección']||r.seccion||'—').trim();
+    var d  = String(r['Distrito']||r.distrito||'—').trim();
+    var p  = String(r['Tipo propaganda']||r.tipo_propaganda||'').trim();
+    var b  = String(r['Bloque detectado']||r.bloque_detectado||'').trim();
+    var a  = String(r['Acción']||r.accion||'').toLowerCase();
+    var rc = String(r['Recepción']||r.recepcion||'').toLowerCase();
+    var f  = String(r['Fecha']||r.fecha||'').trim();
+    bySecc[s]  = (bySecc[s]||0)+1;
+    byDist[d]  = (byDist[d]||0)+1;
+    if(p) byProp[p]  = (byProp[p]||0)+1;
+    if(b && b.toLowerCase().indexOf('sin')<0) byBloque[b] = (byBloque[b]||0)+1;
+    if(a.indexOf('retiro')>=0)     retiros++;
+    if(rc.indexOf('hostil')>=0)    hostiles++;
+    if(a.indexOf('prioritar')>=0)  prioritarias++;
+    if(f) fechas.push(f);
+  });
+
+  var topSecc   = Object.entries(bySecc).sort(function(a,b){return b[1]-a[1];}).slice(0,3);
+  var topDist   = Object.entries(byDist).sort(function(a,b){return b[1]-a[1];});
+  var topProp   = Object.entries(byProp).sort(function(a,b){return b[1]-a[1];})[0];
+  var topBloque = Object.entries(byBloque).sort(function(a,b){return b[1]-a[1];})[0];
+  var dias      = (new Set(fechas)).size;
+  var prom      = dias > 0 ? (registros.length/dias).toFixed(1) : '—';
+
+  var html = '';
+
+  html += '<div class="analisis-item"><div class="analisis-icon">📍</div><div>';
+  html += '<div class="analisis-ttl">Secciones más visitadas</div><div class="analisis-val">';
+  topSecc.forEach(function(s,i){
+    html += (i===0?'<b>':'')+'Secc. '+s[0]+(i===0?'</b>':'')+' — '+s[1]+' punto'+(s[1]!==1?'s':'')+'<br>';
+  });
+  html += '</div></div></div>';
+
+  html += '<div class="analisis-item"><div class="analisis-icon">🏛</div><div>';
+  html += '<div class="analisis-ttl">Cobertura por distrito</div><div class="analisis-val">';
+  topDist.forEach(function(d){
+    html += 'D<b>'+d[0]+'</b> — '+d[1]+' registro'+(d[1]!==1?'s':'')+'<br>';
+  });
+  html += '</div></div></div>';
+
+  html += '<div class="analisis-item"><div class="analisis-icon">📊</div><div>';
+  html += '<div class="analisis-ttl">Ritmo y alertas</div>';
+  html += '<div class="analisis-val">';
+  html += '<b>'+prom+'</b> reg./día · <b>'+dias+'</b> día'+(dias!==1?'s':'')+' de trabajo<br>';
+  if(topProp)   html += 'Prop. más colocada: <b>'+esc(topProp[0])+'</b><br>';
+  if(topBloque) html += 'Rival más frecuente: <span class="neg"><b>'+esc(topBloque[0])+'</b></span><br>';
+  if(retiros>0)     html += '<span class="neg">⚠ '+retiros+' retiro'+(retiros!==1?'s':'')+' detectado'+(retiros!==1?'s':'')+'</span><br>';
+  if(hostiles>0)    html += '<span class="neg">⚠ '+hostiles+' zona'+(hostiles!==1?'s':'')+' hostil'+(hostiles!==1?'es':'')+'</span><br>';
+  if(prioritarias>0)html += '<span class="pos">✓ '+prioritarias+' acción'+(prioritarias!==1?'es':'')+' prioritaria'+(prioritarias!==1?'s':'')+'</span>';
+  html += '</div></div></div>';
+
+  document.getElementById('analisis-box').innerHTML = html;
+}
+
+// ── TABLA ─────────────────────────────────────────────────────────────────────
+function renderTabla(registros) {
+  document.getElementById('tabla-count').textContent = registros.length+' registro'+(registros.length!==1?'s':'');
+  if (!registros.length) {
+    document.getElementById('tabla-body').innerHTML = '<tr><td colspan="8" class="empty-state">Sin registros para los filtros aplicados</td></tr>';
+    return;
+  }
+  var html = registros.slice().reverse().slice(0,120).map(function(r) {
+    var sec   = r['Sección']       || r.seccion        || '—';
+    var dist  = r['Distrito']      || r.distrito       || '—';
+    var clas  = r['Clasificación'] || r.clasificac     || '';
+    var prop  = r['Tipo propaganda']||r.tipo_propaganda|| '';
+    var blq   = r['Bloque detectado']||r.bloque_detectado||'';
+    var acc   = r['Acción']        || r.accion         || '';
+    var mrg   = r['Margen vs bloque pp']||r.margen_bloque||'';
+    var nota  = r['Notas']         || r.notas          || '';
+    var fecha = String(r['Fecha']  || r.fecha          || '').trim();
+    var hora  = String(r['Hora']   || r.hora           || '').trim();
+    if(fecha.indexOf('T')>=0){try{fecha=new Date(fecha).toLocaleDateString('es-MX');}catch(e){}}
+    var mrgNum = parseFloat(mrg);
+    var mrgHTML = isNaN(mrgNum)?'—':'<span class="'+(mrgNum>=0?'pos':'neg')+'">'+mrgNum+'pp</span>';
+    var clsCls  = clas === 'Oportunidad' ? 'badge-opr' : 'badge-rec';
+    var distCls = 'badge-d'+(dist||'').toString().trim();
+
+    return '<tr>'+
+      '<td style="white-space:nowrap;color:var(--mut2)">'+esc(fecha)+'<br>'+esc(hora)+'</td>'+
+      '<td><b>'+esc(String(sec))+'</b><br><span class="badge '+distCls+'">D'+esc(String(dist))+'</span></td>'+
+      '<td><span class="badge '+clsCls+'">'+esc(clas)+'</span></td>'+
+      '<td><span class="badge badge-prop">'+esc(String(prop||'—'))+'</span></td>'+
+      '<td><span class="badge '+bloqueBadge(blq)+'">'+esc(String(blq||'Sin rival'))+'</span></td>'+
+      '<td><span class="badge '+accionBadge(acc)+'">'+esc(String(acc||'—'))+'</span></td>'+
+      '<td style="text-align:right">'+mrgHTML+'</td>'+
+      '<td style="color:var(--mut2);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(String(nota||''))+'</td>'+
+    '</tr>';
+  }).join('');
+  document.getElementById('tabla-body').innerHTML = html;
+}
+
+// ── FILTROS ───────────────────────────────────────────────────────────────────
+function poblarFiltros(registros) {
+  var props = {}, bloques = {}, acciones = {};
+  registros.forEach(function(r){
+    var p = String(r['Tipo propaganda']||r.tipo_propaganda||'').trim();
+    var b = String(r['Bloque detectado']||r.bloque_detectado||'').trim();
+    var a = String(r['Acción']||r.accion||'').trim();
+    if(p) props[p]=1;
+    if(b) bloques[b]=1;
+    if(a) acciones[a]=1;
+  });
+  function llenar(id, opts) {
+    var sel = document.getElementById(id), val = sel.value;
+    while(sel.options.length>1) sel.remove(1);
+    Object.keys(opts).sort().forEach(function(k){
+      var o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o);
+    });
+    if(val) sel.value=val;
+  }
+  llenar('f-prop',   props);
+  llenar('f-bloque', bloques);
+  llenar('f-accion', acciones);
+}
+
+function aplicarFiltros() {
+  var fDist   = document.getElementById('f-dist').value;
+  var fClas   = document.getElementById('f-clas').value;
+  var fProp   = document.getElementById('f-prop').value;
+  var fBloque = document.getElementById('f-bloque').value;
+  var fAccion = document.getElementById('f-accion').value;
+
+  var filtrados = todosLosRegistros.filter(function(r){
+    var dist  = String(r['Distrito']      ||r.distrito      ||'').trim();
+    var clas  = String(r['Clasificación'] ||r.clasificac    ||'').trim();
+    var prop  = String(r['Tipo propaganda']||r.tipo_propaganda||'').trim();
+    var blq   = String(r['Bloque detectado']||r.bloque_detectado||'').trim();
+    var acc   = String(r['Acción']        ||r.accion        ||'').trim();
+    if(fDist   && dist  !== fDist)   return false;
+    if(fClas   && clas  !== fClas)   return false;
+    if(fProp   && prop  !== fProp)   return false;
+    if(fBloque && blq   !== fBloque) return false;
+    if(fAccion && acc   !== fAccion) return false;
+    return true;
+  });
+
+  var activos = [fDist,fClas,fProp,fBloque,fAccion].filter(Boolean).length;
+  document.getElementById('filtro-count').textContent =
+    activos > 0 ? '↳ '+filtrados.length+' resultado'+(filtrados.length!==1?'s':'') : '';
+
+  renderKPIs(filtrados);
+  renderMapa(filtrados);
+  renderChart(filtrados);
+  renderAnalisis(filtrados);
+  renderTabla(filtrados);
+}
+
+function limpiarFiltros() {
+  ['f-dist','f-clas','f-prop','f-bloque','f-accion'].forEach(function(id){
+    document.getElementById(id).value='';
+  });
+  aplicarFiltros();
+}
+
+// ── CARGA ─────────────────────────────────────────────────────────────────────
+function cargarDatos() {
+  var btn = document.getElementById('btn-reload');
+  var est = document.getElementById('estado');
+  btn.disabled = true; btn.textContent = '↺ Cargando…';
+  est.className = 'loading'; est.textContent = '● Cargando';
+
+  fetch(SHEETS_URL)
+    .then(function(res){ if(!res.ok) throw new Error('HTTP '+res.status); return res.json(); })
+    .then(function(data){
+      todosLosRegistros = data.registros || [];
+      if(todosLosRegistros.length > 0) console.log('✓ Primer registro:', JSON.stringify(todosLosRegistros[0]));
+      poblarFiltros(todosLosRegistros);
+      aplicarFiltros();
+      setTimeout(function(){ map.invalidateSize(); }, 100);
+      var now = new Date();
+      document.getElementById('last-update').textContent =
+        'Actualizado: '+now.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      est.className = 'ok';
+      est.textContent = '● '+todosLosRegistros.length+' registros';
+    })
+    .catch(function(err){
+      console.error('Error:', err);
+      est.className = 'err'; est.textContent = '✕ '+err.message;
+      document.getElementById('last-update').textContent = 'Error al cargar';
+    })
+    .finally(function(){ btn.disabled=false; btn.textContent='↺ Actualizar'; });
+}
+
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+cargarDatos();
+</script>
+</body>
+</html>
