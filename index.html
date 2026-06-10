@@ -349,13 +349,16 @@ function toggleD(d){
     activeDist=0;
     document.querySelectorAll('.fb').forEach(function(el){el.classList.remove('on');});
     document.querySelector('.fb[data-d="0"]').classList.add('on');
+    SECCIONES.forEach(function(s){if(polyLayers[s.seccion])polyLayers[s.seccion].addTo(map);});
   } else {
     document.querySelector('.fb[data-d="0"]').classList.remove('on');
     var btn=document.querySelector('.fb[data-d="'+d+'"]');
     btn.classList.toggle('on');
     var active=Array.from(document.querySelectorAll('.fb.on[data-d]')).map(function(el){return +el.dataset.d;}).filter(function(x){return x>0;});
     if(active.length===0){toggleD(0);return;}
-    SECCIONES.forEach(function(s)
+    SECCIONES.forEach(function(s){
+      var show=active.indexOf(s.distrito)>=0;
+      if(polyLayers[s.seccion]){show?polyLayers[s.seccion].addTo(map):map.removeLayer(polyLayers[s.seccion]);}
     });
   }
 }
